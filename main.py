@@ -21,8 +21,17 @@ _client = DAVClient(
 _principal = _client.principal()
 _calendars = _principal.calendars()
 
-# pick the first writable calendar for create_event
-_default_cal = _calendars[0]
+# Find the AI calendar, or fall back to the first calendar
+_default_cal = None
+for cal in _calendars:
+    props = cal.get_properties([dav.DisplayName()])
+    cal_name = str(props.get("{DAV:}displayname", "")) if props else ""
+    if cal_name == "AI":
+        _default_cal = cal
+        break
+
+if _default_cal is None:
+    _default_cal = _calendars[0]  # fallback to first calendar
 
 mcp = FastMCP("icloud-calendar")
 
@@ -31,6 +40,7 @@ mcp = FastMCP("icloud-calendar")
 def list_events(days_ahead: int = 7) -> list[dict]:
     """
     Return events in the next N days from *all* calendars.
+    Includes day of week and readable date formats to help with date understanding.
     """
     now = datetime.now(timezone.utc)
     end = now + timedelta(days=days_ahead)
@@ -45,12 +55,27 @@ def list_events(days_ahead: int = 7) -> list[dict]:
             for ev in events:
                 ics = ICal.from_ical(ev.data)
                 for component in ics.walk("VEVENT"):
+                    start_dt = component.decoded("dtstart")
+                    end_dt = component.decoded("dtend") if component.get("dtend") else None
+                    
+                    # Convert to datetime if it's a date object
+                    if hasattr(start_dt, 'date') and not hasattr(start_dt, 'hour'):
+                        # It's a date object, convert to datetime
+                        start_dt = datetime.combine(start_dt, datetime.min.time()).replace(tzinfo=timezone.utc)
+                    
+                    # Format dates with day of week
+                    start_str = start_dt.strftime("%Y-%m-%d %H:%M") if hasattr(start_dt, 'hour') else str(start_dt)
+                    day_of_week = start_dt.strftime("%A") if hasattr(start_dt, 'strftime') else ""
+                    readable_date = start_dt.strftime("%B %d, %Y (%A)") if hasattr(start_dt, 'strftime') else str(start_dt)
+                    
                     out.append({
                         "calendar": cal_name,
                         "uid": str(component.get("uid")),
                         "summary": str(component.get("summary")),
-                        "start": str(component.decoded("dtstart")),
-                        "end": str(component.decoded("dtend")) if component.get("dtend") else None,
+                        "start": start_str,
+                        "end": str(end_dt) if end_dt else None,
+                        "day_of_week": day_of_week,
+                        "readable_date": readable_date,
                         "location": str(component.get("location")) if component.get("location") else None,
                         "description": str(component.get("description")) if component.get("description") else "",
                     })
@@ -68,6 +93,9 @@ def create_event(summary: str, start_iso: str, end_iso: str, location: str | Non
     Create a new event in the default calendar.
     Automatically tags events as AI-created.
     """
+    if _default_cal is None:
+        raise ValueError("No calendar available. Please check your iCloud calendar configuration.")
+    
     cal = ICal()
     cal.add("prodid", "-//MCP-iCloud//EN")
     cal.add("version", "2.0")
@@ -102,7 +130,7 @@ def list_calendars() -> list[dict]:
         props = c.get_properties([dav.DisplayName()])
         out.append({
             "name": str(props.get("{DAV:}displayname", "Unnamed")) if props else "Unnamed",
-            "url": c.url,
+            "url": str(c.url),
             "readonly": False,
         })
     return out
