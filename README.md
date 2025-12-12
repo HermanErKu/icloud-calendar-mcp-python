@@ -44,8 +44,13 @@ You will then need to restart Claude Desktop, and make sure the "calendar" tool 
 ![Screenshot on how to enable the MCP on Claude Desktop](images/enable-mcp-claude-desktop.png) 
 
 
-### On the internet
-This is how you deploy the MCP server on the internet and connect to it.
+### On the internet (using [FastMCP Cloud](https://fastmcp.cloud))
+This is how you deploy the MCP server on the internet and connect to it using Docker and deploying as container app.
+
+(Not yet finished)
+
+### On the internet (using Docker)
+This is how you deploy the MCP server on the internet and connect to it using Docker and deploying as container app.
 
 (Not yet finished)
 
